@@ -33,7 +33,17 @@ async function load() {
   }));
   setStatus("");
   renderAll();
+  $("last-updated").textContent = `Updated ${new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}`;
 }
+
+$("refresh-btn").addEventListener("click", async () => {
+  const btn = $("refresh-btn");
+  btn.disabled = true;
+  btn.textContent = "Refreshing…";
+  await load();
+  btn.disabled = false;
+  btn.textContent = "Refresh";
+});
 
 const meetingState = (c) => !c.meeting ? "none" : c.meeting.completed ? "completed" : "scheduled";
 
@@ -510,6 +520,8 @@ function applyAccess() {
   $("app-main").hidden = !allowed;
   document.querySelector(".tabs").hidden = !allowed;
   $("export-btn").hidden = !canExport();
+  $("refresh-btn").hidden = !allowed;
+  if (!allowed) $("last-updated").textContent = "";
   $("pw-btn").hidden = !state.user;
   $("auth-btn").textContent = state.user ? "Sign out" : "Sign in";
   $("auth-btn").hidden = !state.user; // the gate has its own sign-in button
