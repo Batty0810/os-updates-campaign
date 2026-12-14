@@ -174,6 +174,13 @@ details.vms table { margin-top: 6px; }
 }
 .gate-card h2 { color: var(--nymbis-primary); font-weight: 500; }
 
+/* Admin */
+.pw-row { display: flex; gap: 8px; }
+.pw-row input { flex: 1; font-family: ui-monospace, Consolas, monospace; letter-spacing: .04em; }
+.role { text-transform: capitalize; }
+.flag { font-size: .78rem; padding: 2px 8px; border-radius: 999px; background: #FFE7EB; color: #8A1030; }
+.ok { font-size: .78rem; color: var(--ink-muted); }
+
 /* Dialog */
 dialog { border: 0; border-radius: var(--radius); padding: 0; width: min(380px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgba(66, 10, 56, .55); }

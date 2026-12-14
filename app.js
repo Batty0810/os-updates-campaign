@@ -459,6 +459,90 @@ document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () 
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== `view-${t.dataset.view}`));
 }));
 
+// ---------- admin: users & password resets ----------
+// The Edge Function re-checks that the caller is an admin; hiding the tab is only cosmetic.
+const admin = { users: [] };
+
+async function adminCall(body) {
+  const { data, error } = await sb.functions.invoke("admin-users", { body });
+  if (error) {
+    let msg = error.message;
+    try { msg = (await error.context.json()).error || msg; } catch { /* keep generic message */ }
+    throw new Error(msg);
+  }
+  return data;
+}
+
+async function loadAdminUsers() {
+  $("admin-rows").innerHTML = `<tr><td colspan="5" class="muted">Loading…</td></tr>`;
+  try {
+    admin.users = (await adminCall({ action: "list" })).users;
+    renderAdminUsers();
+  } catch (e) {
+    $("admin-rows").innerHTML = `<tr><td colspan="5" class="error">Could not load users: ${esc(e.message)}</td></tr>`;
+  }
+}
+
+function renderAdminUsers() {
+  const q = $("admin-search").value.trim().toLowerCase();
+  const rows = admin.users.filter((u) => !q || u.email.includes(q));
+  $("admin-rows").innerHTML = rows.map((u) => `<tr>
+      <td>${esc(u.email)}</td>
+      <td class="role">${esc(u.role)}</td>
+      <td>${u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" }) : '<span class="ok">Never</span>'}</td>
+      <td>${!u.has_account ? '<span class="flag">No account</span>' : u.must_change_password ? '<span class="flag">Temporary</span>' : '<span class="ok">Own password</span>'}</td>
+      <td class="num">${u.has_account ? `<button class="btn btn-accent" type="button" data-reset="${esc(u.email)}">Reset</button>` : ""}</td>
+    </tr>`).join("") || `<tr><td colspan="5" class="muted">No users match.</td></tr>`;
+}
+
+function tempPassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; // no look-alikes (0/O, 1/l/I)
+  const bytes = crypto.getRandomValues(new Uint32Array(12));
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
+
+const resetDlg = $("reset-dialog");
+function openReset(email) {
+  $("reset-email").textContent = email;
+  $("reset-password").value = tempPassword();
+  $("reset-password").readOnly = false;
+  $("reset-msg").textContent = "";
+  $("reset-actions").hidden = false;
+  $("reset-done").hidden = true;
+  $("reset-submit").disabled = false;
+  resetDlg.showModal();
+}
+
+$("admin-tab").addEventListener("click", loadAdminUsers);
+$("admin-reload").addEventListener("click", loadAdminUsers);
+$("admin-search").addEventListener("input", renderAdminUsers);
+$("admin-rows").addEventListener("click", (e) => {
+  const email = e.target.dataset?.reset;
+  if (email) openReset(email);
+});
+$("reset-generate").addEventListener("click", () => ($("reset-password").value = tempPassword()));
+$("reset-cancel").addEventListener("click", () => resetDlg.close());
+$("reset-close").addEventListener("click", () => { resetDlg.close(); loadAdminUsers(); });
+$("reset-copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("reset-password").value); $("reset-copy").textContent = "Copied"; }
+  catch { $("reset-password").select(); }
+  setTimeout(() => ($("reset-copy").textContent = "Copy password"), 2000);
+});
+$("reset-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("reset-submit").disabled = true;
+  $("reset-msg").textContent = "";
+  try {
+    await adminCall({ action: "reset", email: $("reset-email").textContent, password: $("reset-password").value });
+    $("reset-password").readOnly = true;
+    $("reset-actions").hidden = true;
+    $("reset-done").hidden = false;
+  } catch (err) {
+    $("reset-msg").textContent = err.message;
+    $("reset-submit").disabled = false;
+  }
+});
+
 // ---------- export ----------
 $("export-btn").addEventListener("click", () => {
   if (!canExport()) return setStatus("Export is restricted.", true);
@@ -521,6 +605,8 @@ function applyAccess() {
   document.querySelector(".tabs").hidden = !allowed;
   $("export-btn").hidden = !canExport();
   $("refresh-btn").hidden = !allowed;
+  $("admin-tab").hidden = state.role !== "admin";
+  if (state.role !== "admin" && !$("view-admin").hidden) document.querySelector('.tab[data-view="dashboard"]').click();
   if (!allowed) $("last-updated").textContent = "";
   $("pw-btn").hidden = !state.user;
   $("auth-btn").textContent = state.user ? "Sign out" : "Sign in";
